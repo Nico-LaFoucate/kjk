@@ -514,6 +514,7 @@ pub fn event_clock_probes() -> crate::probe::Checks {
         point: [0.0; 3],
         direction: [0.0; 3],
         swung: crate::combat::saber::Move::READY,
+        passed: true,
     };
     let mut fighter = Fighter::fresh(10, 10);
     fighter.grace[0] = Some(held_hit(500));

@@ -170,4 +170,7 @@ pub struct Delivery {
     pub point: Vec3,
     pub direction: Vec3,
     pub cadence_ms: u32,
+    /// The swing drew its chance to miss against this body's blade and got
+    /// past it.
+    pub passed: bool,
 }

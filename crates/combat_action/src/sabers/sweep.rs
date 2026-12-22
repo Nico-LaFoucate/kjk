@@ -655,6 +655,7 @@ impl SwingActionExt for Swing {
                 point: contact.point,
                 direction: contact.direction,
                 cadence_ms,
+                passed: contact.drawn && !contact.turned,
             });
         }
         out

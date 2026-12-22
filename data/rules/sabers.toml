@@ -226,7 +226,9 @@ The damage roll is the weapon's own damage roll. It includes the weapon's
 properties and the bonus of the saber style's feat. The damage is then
 multiplied by the attacker's chance to hit. When two blades meet, they always
 clash. A passive block stops an attack only if the attack roll against that
-target misses.
+target misses. Under Jedi Academy's rules, an attack that gets past a passive
+block deals its full damage, because the chance to hit has already been
+counted.
 """
 applies = ["kind:lightsaber", "kind:melee"]
 

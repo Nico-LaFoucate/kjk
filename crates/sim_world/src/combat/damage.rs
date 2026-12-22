@@ -15,6 +15,7 @@ use crate::combat::passive::{self, Game};
 use crate::combat::sheet::{Ability, Delivery, Sheet, Weapon, feats, flags, type_rows};
 use crate::location::Location;
 use crate::object::{self, Side, Standing};
+use crate::saber::SaberRules;
 
 /// Sentinel damage type row meaning the weapon's own damage type.
 pub const OWN_TYPE: u8 = u8::MAX;
@@ -380,6 +381,16 @@ pub fn chance_with_rules(
 ) -> i64 {
     let (attack, defence) = odds_with_rules(attacker, weapon, target, game, book);
     margin_with_rules(attack, defence, book)
+}
+
+/// The least chance to hit `weapon` has under `rules` (thousandths): a
+/// lightsaber's under JA's rules, none for the rest.
+#[inline]
+pub fn saber_least(weapon: &Weapon, rules: SaberRules, book: &rules::RuleBook) -> i64 {
+    match weapon.delivery {
+        Delivery::Saber(_) if !rules.duel() => book.combat.margin.saber_least,
+        _ => 0,
+    }
 }
 
 /// The pace factor for an attack of `cadence_ms`, in thousandths.

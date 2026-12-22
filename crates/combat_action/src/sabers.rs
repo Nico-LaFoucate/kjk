@@ -605,6 +605,15 @@ impl Step<'_> {
             }
             let hold_ms = man.f.weapon_wait_ms.max(1) as u32;
             let whole_ms = Kit::whole_ms_with_rules(man.f.saber.style, self.book);
+            // Under JA's rules a medium swing grows for longer too: from a
+            // stand its swings do not chain, and the time past one whole
+            // attack was lost. The Advanced rules keep their own balance.
+            let whole_ms = match man.f.saber.style {
+                Some(Style::Medium) if !self.rules.duel_attacks() => {
+                    whole_ms.max(self.book.saber_moves.styles.medium_time_ms)
+                }
+                _ => whole_ms,
+            };
             // A mod style or a move hook stretches each swing by its swing-time
             // factor (`motion::saber`). Scale the elapsed time and hold back by
             // that factor before the whole-cadence cap so swing speed does not
@@ -641,6 +650,7 @@ impl Step<'_> {
             style: man.style(),
             share: delivery.share,
             cadence_ms: delivery.cadence_ms,
+            passed: delivery.passed,
             point: delivery.point,
             direction: delivery.direction,
             swung,
@@ -735,7 +745,11 @@ impl Step<'_> {
                 share: blow.share,
                 area: false,
                 second,
-                sure: false,
+                // Under JA's rules the swing already drew its chance to miss
+                // against this body's blade (`turned`), so its damage is not
+                // scaled by that chance a second time. The Advanced rules
+                // draw no such chance.
+                sure: blow.passed && !rules.block_button(),
             },
             point: Some(blow.point),
             direction: Some(blow.direction),
@@ -823,6 +837,13 @@ impl Step<'_> {
                     }
                     (true, Some(a), None) if self.misses(a, d) => {
                         self.state_block(a, d, blow.point)
+                    }
+                    (true, Some(_), None) => {
+                        let passed = Held {
+                            passed: true,
+                            ..blow
+                        };
+                        self.land(self.men[d].id, passed);
                     }
                     (true, None, _) => {}
                     _ => self.land(self.men[d].id, blow),
@@ -1304,14 +1325,10 @@ impl Step<'_> {
             def.f.target == Some(att.id),
             self.book,
         );
-        i64::from(self.rng.below(1000))
-            >= damage::chance_with_rules(
-                &att.sheet,
-                &weapon,
-                &defending,
-                self.level.game,
-                self.book,
-            )
+        let chance =
+            damage::chance_with_rules(&att.sheet, &weapon, &defending, self.level.game, self.book);
+        let least = damage::saber_least(&weapon, self.rules, self.book);
+        i64::from(self.rng.below(1000)) >= chance.max(least)
     }
 
     /// The defence level `d`'s block against a blade plays at. Under the

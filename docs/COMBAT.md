@@ -140,7 +140,8 @@ systems.
 ## A hit (`combat::damage`: `assess`, then `apply`)
 The size: a weapon's dice + bonus dice + item bonus (+STR melee, +2 with
 its specialization feat) × the margin `p` = (21 + AB − defence) / 20 in
-[5%, 95%] (AB: BAB, DEX or STR, item, +1 focus, −4 without the
+[5%, 95%], a lightsaber's at least 50% under JA's rules
+(`combat.margin.saber_least`) (AB: BAB, DEX or STR, item, +1 focus, −4 without the
 proficiency, the hands' two-weapon penalty or Dueling's bonus; defence:
 10 + DEX up to the armour's cap + armour, natural and class, + Dueling's:
 "Passive feats" below) × pace 4 × cadence / 3 s × `crithitmult` on a d20 in the
@@ -1399,7 +1400,9 @@ is instant.
   exceeding the cap. Its
   cadence is the time since its holder's last attack began, its
   move's hold at least and 750 ms at most (a first attack's; KOTOR's round
-  over P), 1200 ms at most in the strong style (`Kit::whole_ms`,
+  over P), 1200 ms at most in the medium style under JA's rules
+  (`saber_moves.styles.medium_time_ms`: a character who stands still
+  attacks about every 1350 ms in it) and in the strong style (`Kit::whole_ms`,
   `saber_moves.styles.strong_time_ms`: its swings do not chain, so it
   attacks about half as often, and the time past 750 ms was lost; issue
   481): a chain's swings are a third of a second, the return and
@@ -1445,7 +1448,9 @@ is instant.
   (`sabers::Step::sweeps`) always clash without rolling KOTOR's miss chance
   (unless assured by `EffectAssuredHit`), whereas passive state blocks
   (`contacts`, `graces`) still draw KOTOR's chance to miss
-  (`sabers::Step::turned`, `Swing::verdict`).
+  (`sabers::Step::turned`, `Swing::verdict`). A swing that gets past a
+  state block on that chance deals its whole damage (`Delivery::passed`),
+  since the chance to hit has already been counted.
   Bolts (±26°/53°/72°, the deflect property a level per
   5, one less rising or backing off): absorbed at 1, deflected at 2,
   reflected at 3 (the bolt its blocker's); level 0 turns none. A bolt that

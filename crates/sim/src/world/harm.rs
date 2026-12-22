@@ -1122,7 +1122,7 @@ pub(super) fn hurt(
                 // took their status request.
                 status: None,
             },
-            _ => damage::assess_with_rules(
+            _ => damage::assess_at_least(
                 &blow,
                 attacker.map(|by| &who[by].0),
                 &defending,
@@ -1139,6 +1139,7 @@ pub(super) fn hurt(
                     components: Some(&mod_components),
                     writes: Some(&mut comp_writes),
                 },
+                &|weapon| damage::saber_least(weapon, saber_rules.0, rulebook),
             ),
         };
         let surprised = fighting.0.target.is_none();

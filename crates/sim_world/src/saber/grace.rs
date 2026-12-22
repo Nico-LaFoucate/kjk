@@ -25,6 +25,8 @@ pub struct Held {
     pub point: Vec3,
     pub direction: Vec3,
     pub swung: Move,
+    /// The swing already got past its target's blade (`Delivery::passed`).
+    pub passed: bool,
 }
 
 /// A fighter's held hits, in slots.
@@ -42,6 +44,7 @@ impl Held {
         point: [0.0; 3],
         direction: [0.0; 3],
         swung: Move::READY,
+        passed: false,
     };
 
     /// This hit as a world at `tick` holds it.

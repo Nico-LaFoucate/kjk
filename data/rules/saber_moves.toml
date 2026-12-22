@@ -171,6 +171,17 @@ source = "ours (issue 481), measured with `kjk combat duel --only feat_worth`"
 see = "sim::combat::saber::Kit::whole_ms"
 applies = ["feat:POWER_ATTACK", "feat:IMPROVED_POWER_ATTACK", "feat:MASTER_POWER_ATTACK"]
 
+[styles.medium_time_ms]
+name = "Medium Style Attack Time"
+type = "u32"
+value = 1200
+unit = "ms"
+range = [750, 3000]
+summary = "Under Jedi Academy's rules, an attack in the medium style keeps growing in damage until {saber_moves.styles.medium_time_ms} have passed since the attacker's previous attack."
+detail = "A character who stands still in the medium style attacks about once every 1.35 seconds. Without this rule, the time beyond one whole attack was lost, and that character dealt about 45% less damage over time than one who attacked while running."
+source = "ours, measured with `kjk combat saber`"
+see = "sim::world::sabers"
+
 [styles.strong_damage]
 name = "Strong Style Damage"
 type = "u16"

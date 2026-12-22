@@ -148,6 +148,17 @@ summary = "A hit always deals at least {combat.margin.least:pct} of its damage, 
 source = "KOTOR's natural 20"
 see = "sim::combat::damage::margin"
 
+[margin.saber_least]
+name = "Minimum Chance to Hit with a Lightsaber"
+type = "i64"
+value = 500
+unit = "‰"
+range = [0, 1000]
+summary = "Under Jedi Academy's rules, the chance to hit with a lightsaber is at least {combat.margin.saber_least:pct}, however high the target's Defense is."
+detail = "Dark Jedi have so much Defense that a character of the same level often had a chance to hit of 20% to 35%. Each hit then dealt 1 to 3 damage. The minimum counts for every character with a lightsaber, enemies included. It does not raise the chance to confirm a critical hit."
+source = "ours, measured with `kjk combat balance`"
+see = "sim::combat::damage::saber_least"
+
 [margin.most]
 name = "Maximum Chance to Hit"
 type = "i64"

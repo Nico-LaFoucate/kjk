@@ -4,7 +4,7 @@
 
 Every number the game's own rules use, and what it does. The game reads these very values: change one in `data/rules/`, build, and the game plays by it. The numbers a game's data holds (a weapon's dice, a power's cost, a feat's row) are the game install's own; `kjk rules` lists them as the game reads them, beside these.
 
-Edition `f77b70c13a421580`.
+Edition `21492c9d5bef4cf5`.
 
 ## Contents
 
@@ -1019,6 +1019,14 @@ Each point of attack bonus above the target's Defense raises the chance to hit b
 A hit always deals at least 5% of its damage, however high the target's Defense is.
 
 <sub>Source: KOTOR's natural 20. Code: `sim::combat::damage::margin`.</sub>
+
+<a id="combat-margin-saber-least"></a>**Minimum Chance to Hit with a Lightsaber** = **50%** (`500 ‰`) · `combat.margin.saber_least`
+
+Under Jedi Academy's rules, the chance to hit with a lightsaber is at least 50%, however high the target's Defense is.
+
+Dark Jedi have so much Defense that a character of the same level often had a chance to hit of 20% to 35%. Each hit then dealt 1 to 3 damage. The minimum counts for every character with a lightsaber, enemies included. It does not raise the chance to confirm a critical hit.
+
+<sub>Source: ours, measured with `kjk combat balance`. Code: `sim::combat::damage::saber_least`.</sub>
 
 <a id="combat-margin-most"></a>**Maximum Chance to Hit** = **95%** (`950 ‰`) · `combat.margin.most`
 
@@ -3737,7 +3745,9 @@ The damage roll is the weapon's own damage roll. It includes the weapon's
 properties and the bonus of the saber style's feat. The damage is then
 multiplied by the attacker's chance to hit. When two blades meet, they always
 clash. A passive block stops an attack only if the attack roll against that
-target misses.
+target misses. Under Jedi Academy's rules, an attack that gets past a passive
+block deals its full damage, because the chance to hit has already been
+counted.
 
 <a id="sabers-sweep-step"></a>**Blade Check Spacing** = **0.2 meters** (`8 units`) · `sabers.sweep.step`
 
@@ -4598,6 +4608,14 @@ An attack's damage grows with the time since the attacker's previous attack. It 
 The strong style attacks about half as often as the medium style, because its swings do not chain into each other. Without this rule, the time beyond one whole attack was lost, and a character in the strong style dealt much less damage over time than one in the medium style. With it, a single attack in the strong style deals the most damage of any style.
 
 <sub>Source: ours (issue 481), measured with `kjk combat duel --only feat_worth`. Code: `sim::combat::saber::Kit::whole_ms`.</sub>
+
+<a id="saber-moves-styles-medium-time-ms"></a>**Medium Style Attack Time** = **1.2 seconds** (`1200 ms`) · `saber_moves.styles.medium_time_ms`
+
+Under Jedi Academy's rules, an attack in the medium style keeps growing in damage until 1200 ms have passed since the attacker's previous attack.
+
+A character who stands still in the medium style attacks about once every 1.35 seconds. Without this rule, the time beyond one whole attack was lost, and that character dealt about 45% less damage over time than one who attacked while running.
+
+<sub>Source: ours, measured with `kjk combat saber`. Code: `sim::world::sabers`.</sub>
 
 <a id="saber-moves-styles-strong-damage"></a>**Strong Style Damage** = **120%** (`1200 ‰`) · `saber_moves.styles.strong_damage`
 

@@ -27,7 +27,7 @@ fn encode_held(held: &Held, out: &mut Writer) {
     out.u64(held.tick);
     out.u8(held.wait);
     out.u8(held.hand);
-    out.u8(held.style as u8);
+    out.u8(held.style as u8 | u8::from(held.passed) << 7);
     out.u16(held.share);
     out.u32(held.cadence_ms);
     for value in held.point.iter().chain(&held.direction) {
@@ -42,7 +42,10 @@ fn decode_held(input: &mut Reader) -> Result<Held, DecodeError> {
     let wait = input.u8()?;
     let hand = input.u8()?;
     let at = input.at();
-    let style = Style::from_index(input.u8()?).ok_or(input.invalid("held style", at))?;
+    // The top bit says whether the swing got past its target's blade.
+    let styled = input.u8()?;
+    let style = Style::from_index(styled & 0x7f).ok_or(input.invalid("held style", at))?;
+    let passed = styled & 0x80 != 0;
     let share = input.u16()?;
     let cadence_ms = input.u32()?;
     let mut values = [0.0f32; 6];
@@ -61,6 +64,7 @@ fn decode_held(input: &mut Reader) -> Result<Held, DecodeError> {
         point: [values[0], values[1], values[2]],
         direction: [values[3], values[4], values[5]],
         swung,
+        passed,
     })
 }
 
