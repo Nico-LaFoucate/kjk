@@ -141,6 +141,12 @@ struct StaticLibrary {
 /// fingerprint, whether it is TSL, and the game.
 static STATIC_LIBRARIES: Recent<([u8; 32], bool, String), StaticLibrary> = Recent::new(4);
 
+/// Clears the process-wide `STATIC_LIBRARIES` cache (used by cold-start probes
+/// such as Seam 10 Spike 17 so every recorded cold run truly starts cold).
+pub fn clear_static_libraries_cache() {
+    STATIC_LIBRARIES.clear();
+}
+
 /// The install's 2DA table `name`, parsed.
 fn parse_twoda(source: &dyn Source, name: &str) -> Option<TwoDa> {
     source
@@ -517,11 +523,29 @@ fn build_static_library(
         let body_clips = stored_body_clips(source, &rows, bakes);
         (played, rounds, body_clips)
     };
-    let (catalog_part, talents_part, tables_part, anim_part) = if parallel {
+    let (bg_workers, _bg_permits) = if parallel && rules::task_budget::is_background() {
+        rules::task_budget::acquire_workers(4)
+    } else {
+        (4, None)
+    };
+    let (catalog_part, talents_part, tables_part, anim_part) = if parallel && bg_workers >= 4 {
+        let inherited = rules::task_budget::current();
         std::thread::scope(|scope| {
-            let catalog = scope.spawn(catalog_part);
-            let talents = scope.spawn(talents_part);
-            let tables = scope.spawn(tables_part);
+            let i1 = inherited.clone();
+            let catalog = scope.spawn(move || {
+                let _g = i1.as_ref().map(rules::task_budget::TaskBudget::enter);
+                catalog_part()
+            });
+            let i2 = inherited.clone();
+            let talents = scope.spawn(move || {
+                let _g = i2.as_ref().map(rules::task_budget::TaskBudget::enter);
+                talents_part()
+            });
+            let i3 = inherited.clone();
+            let tables = scope.spawn(move || {
+                let _g = i3.as_ref().map(rules::task_budget::TaskBudget::enter);
+                tables_part()
+            });
             let anim = anim_part();
             (
                 catalog.join().expect("catalog thread does not panic"),
@@ -933,7 +957,7 @@ fn camera_clips(
         timings
             .into_iter()
             .map(|timing| {
-                let ms = (timing.length.max(0.0) * 1000.0).round() as u32;
+                let ms = (sim::math::fmax(timing.length, 0.0) * 1000.0).round() as u32;
                 (model.clone(), timing.name.to_ascii_lowercase(), ms)
             })
             .collect()
@@ -1201,11 +1225,12 @@ fn body_clips(source: &dyn Source, animation_rows: &[(String, bool)]) -> BTreeMa
     let mut models: BTreeMap<(String, String), Vec<(u16, u32)>> = BTreeMap::new();
     let mut clips = BTreeMap::new();
     for row in 0..u16::try_from(rows).unwrap_or(u16::MAX) {
-        let Ok(look) = creature::resolve_appearance(source, u32::from(row), None, &mut tables)
+        let Ok((body, model_type)) =
+            creature::resolve_body_model(source, u32::from(row), &mut tables)
         else {
             continue;
         };
-        let key = (look.body.to_ascii_lowercase(), look.model_type);
+        let key = (body.to_ascii_lowercase(), model_type);
         let lengths = models.entry(key.clone()).or_insert_with(|| {
             // The model and its supermodels, nearest first (a loop stops
             // at eight).
@@ -1247,7 +1272,10 @@ fn body_clips(source: &dyn Source, animation_rows: &[(String, bool)]) -> BTreeMa
                         .then(|| length(&format!("c{name}")))
                         .flatten()
                         .or_else(|| length(name))?;
-                    Some((animation, (seconds.max(0.0) * 1000.0).round() as u32))
+                    Some((
+                        animation,
+                        (sim::math::fmax(seconds, 0.0) * 1000.0).round() as u32,
+                    ))
                 })
                 .collect()
         });

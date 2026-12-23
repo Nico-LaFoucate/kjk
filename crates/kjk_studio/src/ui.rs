@@ -462,6 +462,7 @@ pub(crate) fn pointer_over_3d_viewport(
 pub fn install(app: &mut App, state: EditorState, headless: bool) {
     app.insert_resource(state)
         .insert_resource(crate::file::Headless(headless))
+        .insert_resource(kjk_game::scene::KeepSceneTexturePixels)
         // Enhanced lighting by default, plus `ForceHdrTarget(true)` so even if
         // the user switches to Classic lighting, the scene camera keeps its HDR
         // target and `bevy_egui` (`Rgba8UnormSrgb`) never mismatches Classic's
@@ -539,11 +540,8 @@ pub(crate) fn egui_writes_gamma(mut shaders: ResMut<Assets<bevy::shader::Shader>
 /// A panel matched to the level's surface nearest to it
 /// (`state::match_surface`): a new one placed from the picker, or the one
 /// `edit panel match` named. The drawn scene has the rooms' surfaces.
-fn match_pending(
-    mut state: ResMut<EditorState>,
-    scene: Option<Res<kjk_game::scene::SceneContent>>,
-) {
-    let Some(scene) = scene else { return };
+fn match_pending(mut state: ResMut<EditorState>, primary: kjk_game::scene::PrimaryScene) {
+    let Some(scene) = primary.get() else { return };
     if state.pending_match.is_none() {
         return;
     }
@@ -551,7 +549,7 @@ fn match_pending(
     let Some(wanted) = state.pending_match.take() else {
         return;
     };
-    if let Err(why) = state::match_surface(state, &scene.0, wanted) {
+    if let Err(why) = state::match_surface(state, scene, wanted) {
         state.say(why);
     }
 }
@@ -559,10 +557,10 @@ fn match_pending(
 /// A click `edit pick` asked for, or the view's, at a point of the window.
 fn pick_pending(
     mut state: ResMut<EditorState>,
-    scene: Option<Res<kjk_game::scene::SceneContent>>,
+    primary: kjk_game::scene::PrimaryScene,
     cameras: Query<(&Camera, &GlobalTransform), With<FlyCamera>>,
 ) {
-    let Some(scene) = scene else { return };
+    let Some(scene) = primary.get() else { return };
     let state = &mut *state;
     let Some(point) = state.pending_pick.take() else {
         return;
@@ -580,7 +578,7 @@ fn pick_pending(
     match state::ray_at(&cameras, point) {
         Some(ray) => {
             let floor = state::ground(state, ray);
-            let picked = state::pick(state, &scene.0, ray, floor);
+            let picked = state::pick(state, scene, ray, floor);
             state.editor.select(picked, state.pending_pick_adds);
             match state.editor.selected {
                 Some(target) => {

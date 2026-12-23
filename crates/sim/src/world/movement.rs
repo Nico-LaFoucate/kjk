@@ -1221,7 +1221,32 @@ pub(super) fn move_actors(
             && command.right == 0
             && command.up == 0;
         let actor_sheet = sheet_of(sheet, object);
-        let kit = Kit::of_with_styles(&actor_sheet, rulebook, level.0.style_unlocks());
+        let mut kit = Kit::of_with_styles(&actor_sheet, rulebook, level.0.style_unlocks());
+        // The throw costs what the bar shows for it and any other power would
+        // (`ModuleData::power_cost`: TSL's Forms and rooms change it), and
+        // the items worn may bar it. Asked only while a button that throws is
+        // held.
+        if let Some(throw) = kit.throw
+            && command.buttons & (buttons::FORCE_POWER | buttons::ALT_ATTACK) != 0
+            && let Some(module) = level.0.module()
+        {
+            let barred = module.power_barred(throw.row, actor_sheet.gear.force_items);
+            let caster = crate::combat::effects::sheet_now_with_rules(
+                actor_sheet,
+                &fighting.0,
+                clock.time_ms,
+                rulebook,
+            );
+            let cost = module.power_cost_with_rules(
+                throw.row,
+                &caster,
+                super::in_party(avatar, &fighting.0),
+                scale(player.0.origin, UNIT),
+                crate::combat::force::Shapes::of(level.0.scripts().map(|library| &**library)),
+                rulebook,
+            );
+            kit.resolve_throw(barred, cost);
+        }
         let motion_out = if !hooks.motion.is_empty() && fighting.0.alive() && kotor.is_none() {
             use crate::hooks::motion_cc_flags;
             let mut cc_flags = 0u16;
@@ -2067,7 +2092,7 @@ pub(super) fn move_actors(
             let at_goal = fighting.0.mind.walker.is_some_and(|w| w.arrived_beside)
                 || scripts.state.goals.get(&id.0.0).is_some_and(|goal| {
                     let target = walk::on_floor_with_rules(&level.0, goal.point, rulebook);
-                    let reach = goal.range.max(rulebook.scripts.moves.arrival_floor / UNIT);
+                    let reach = goal.range.fmax(rulebook.scripts.moves.arrival_floor / UNIT);
                     math::flat_distance(player.0.origin, target) <= reach
                 });
             if at_door {
@@ -2088,7 +2113,7 @@ pub(super) fn move_actors(
                 &player.0,
                 super::bulk_of(placed_object.and_then(|o| o.facts.as_deref())),
             );
-            let radius = space.min(rulebook.movement.body.half_width * UNIT);
+            let radius = space.fmin(rulebook.movement.body.half_width * UNIT);
             let chest_box = Extents {
                 mins: [-radius, -radius, -0.1],
                 maxs: [radius, radius, 0.1],
@@ -2325,7 +2350,10 @@ impl Inside<'_> {
             .map(|(centre, entity)| {
                 let rel = [before[0] - centre[0], before[1] - centre[1]];
                 let near = rel[0] * rel[0] + rel[1] * rel[1];
-                let near = spaces.map_or(near, |spaces| near.min(spaces(*entity).powi(2)));
+                let near = spaces.map_or(near, |spaces| {
+                    let s = spaces(*entity);
+                    near.fmin(s * s)
+                });
                 (rel, near)
             })
             .collect();

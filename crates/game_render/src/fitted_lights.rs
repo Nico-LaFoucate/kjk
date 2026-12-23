@@ -20,6 +20,10 @@
 //!   hidden lamps keep only `FILL_BESIDE` of that: the owner expects the
 //!   glowing fittings to be what lights the room (17 November 2026).
 //!
+//! - **An area's light file.** The file `lights/<area>.toml` of a mod in
+//!   the profile (`area_data`) states its rooms' levels for the bake
+//!   (`remaster_levels`). Without the file nothing changes.
+//!
 //! The survey of `kjk light-kinds` finds the lamps with the same code, so
 //! the pictures the owner approved and the game agree.
 
@@ -527,6 +531,26 @@ pub fn placed_for_area(
     out
 }
 
+/// The rooms' levels that the area's light file states for the bake
+/// (`[[level]]`: a room and its level), as a levels file of
+/// `data/lights/levels/` holds them. `detail-bake` aims set `b` at them
+/// before any level its `--levels` file gives.
+pub fn remaster_levels(area_data: &kjk_game::area_data::AreaData) -> Vec<(String, f32)> {
+    let Some(text) = area_data.light_file() else {
+        return Vec::new();
+    };
+    let Ok(doc) = toml_edit::Document::parse(text) else {
+        return Vec::new();
+    };
+    let levels = (doc.get("level")).and_then(toml_edit::Item::as_array_of_tables);
+    (levels.into_iter().flat_map(|tables| tables.iter()))
+        .filter_map(|table| {
+            let room = table.get("room").and_then(toml_edit::Item::as_str)?;
+            Some((room.to_ascii_lowercase(), number(table.get("level"))?))
+        })
+        .collect()
+}
+
 /// A texture's colours (0 to 1, as stored) at its first level no wider or
 /// taller than `side`, row by row, with its width and height.
 fn texels(texture: &TextureIr, side: usize) -> Option<(usize, usize, Vec<[f32; 3]>)> {
@@ -974,34 +998,59 @@ fn explain(
     let glowing_results: Vec<Option<GlowingOut>> = if glowing.len() <= 1 {
         glowing.iter().map(compute_glowing).collect()
     } else {
-        let workers = std::thread::available_parallelism()
+        let default_workers = std::thread::available_parallelism()
             .map_or(1, usize::from)
             .min(glowing.len());
-        let next = AtomicUsize::new(0);
-        let slots: Vec<std::sync::Mutex<Option<GlowingOut>>> = (0..glowing.len())
-            .map(|_| std::sync::Mutex::new(None))
-            .collect();
-        std::thread::scope(|scope| {
-            for _ in 0..workers {
-                scope.spawn(|| {
-                    loop {
-                        let i = next.fetch_add(1, Ordering::Relaxed);
-                        if i >= glowing.len() {
-                            break;
-                        }
-                        if let Some(out) = compute_glowing(&glowing[i])
-                            && let Ok(mut slot) = slots[i].lock()
-                        {
-                            *slot = Some(out);
-                        }
-                    }
-                });
+        let (workers, _permits) = rules::task_budget::acquire_workers(default_workers);
+        if workers <= 1 {
+            let mut out = Vec::with_capacity(glowing.len());
+            for item in &glowing {
+                if rules::task_budget::is_cancelled() {
+                    out.push(None);
+                    continue;
+                }
+                out.push(compute_glowing(item));
             }
-        });
-        slots
-            .into_iter()
-            .map(|slot| slot.into_inner().ok().flatten())
-            .collect()
+            out
+        } else {
+            let next = AtomicUsize::new(0);
+            let slots: Vec<std::sync::Mutex<Option<GlowingOut>>> = (0..glowing.len())
+                .map(|_| std::sync::Mutex::new(None))
+                .collect();
+            let inherited = rules::task_budget::current();
+            let next_ref = &next;
+            let glowing_ref = &glowing;
+            let slots_ref = &slots;
+            let compute_ref = &compute_glowing;
+            std::thread::scope(|scope| {
+                for _ in 0..workers {
+                    let inherited = inherited.clone();
+                    scope.spawn(move || {
+                        let _guard = inherited
+                            .as_ref()
+                            .map(rules::task_budget::TaskBudget::enter);
+                        loop {
+                            if rules::task_budget::is_cancelled() {
+                                break;
+                            }
+                            let i = next_ref.fetch_add(1, Ordering::Relaxed);
+                            if i >= glowing_ref.len() {
+                                break;
+                            }
+                            if let Some(out) = compute_ref(&glowing_ref[i])
+                                && let Ok(mut slot) = slots_ref[i].lock()
+                            {
+                                *slot = Some(out);
+                            }
+                        }
+                    });
+                }
+            });
+            slots
+                .into_iter()
+                .map(|slot| slot.into_inner().ok().flatten())
+                .collect()
+        }
     };
 
     let mut found = Vec::new();
@@ -2811,12 +2860,70 @@ pub fn build_for_scene(loaded: &LoadedScene, game_key: &str) -> Prebuilt {
     let fight = kjk_game::fight_rooms::FightRooms::new(&loaded.rooms, &bounds);
     let prebuilt = prebuild_from_lights(loaded, &fight, &fitted);
 
-    if let Some((store, key)) = &cached {
+    if !rules::task_budget::is_tainted_or_cancelled()
+        && let Some((store, key)) = &cached
+    {
         let raw = encode_prebuilt(&prebuilt);
         let compressed = lz4_flex::compress_prepend_size(&raw);
         let _ = store.put(&kind, key, &compressed);
     }
     prebuilt
+}
+
+/// Shifts a serialized fitted-lights grid (`grid`) in place by `offset_bevy`
+/// (adding `offset_bevy` to `frame.xy` and every light entry's XYZ position),
+/// so shaders evaluate fitted lights directly in shifted Bevy render space
+/// without any precision-losing `f32` `position + world_origin` addition (`H2`, `M7`).
+pub(crate) fn shift_grid_bytes(grid: &mut [u8], offset_bevy: Vec3) {
+    if offset_bevy == Vec3::ZERO || grid.len() < 32 {
+        return;
+    }
+    let read_u32 = |buf: &[u8], word: usize| -> u32 {
+        let i = word * 4;
+        u32::from_le_bytes([buf[i], buf[i + 1], buf[i + 2], buf[i + 3]])
+    };
+    let write_f32 = |buf: &mut [u8], word: usize, val: f32| {
+        let i = word * 4;
+        buf[i..i + 4].copy_from_slice(&val.to_bits().to_le_bytes());
+    };
+    let columns = read_u32(grid, 0) as usize;
+    let rows = read_u32(grid, 1) as usize;
+    if columns == 0 || rows == 0 {
+        return;
+    }
+    let lists_at = (read_u32(grid, 2) as usize) * 4;
+    let total_words = grid.len() / 4;
+    if lists_at >= total_words || CELLS_AT + columns * rows > total_words {
+        return;
+    }
+    let low_x = f32::from_bits(read_u32(grid, 4)) + offset_bevy.x;
+    let low_z = f32::from_bits(read_u32(grid, 5)) + offset_bevy.z;
+    write_f32(grid, 4, low_x);
+    write_f32(grid, 5, low_z);
+
+    // Find the total number of packed light entries across all grid cells.
+    let mut max_entry = 0usize;
+    for cell_idx in 0..(columns * rows) {
+        let listed = read_u32(grid, CELLS_AT + cell_idx);
+        let count = (listed & 0xfff) as usize;
+        if count == 0 {
+            continue;
+        }
+        let start = (listed >> 12) as usize;
+        max_entry = max_entry.max(start + count);
+    }
+    for entry in 0..max_entry {
+        let base = lists_at + ENTRY_WORDS * entry;
+        if base + 3 > total_words {
+            break;
+        }
+        let px = f32::from_bits(read_u32(grid, base)) + offset_bevy.x;
+        let py = f32::from_bits(read_u32(grid, base + 1)) + offset_bevy.y;
+        let pz = f32::from_bits(read_u32(grid, base + 2)) + offset_bevy.z;
+        write_f32(grid, base, px);
+        write_f32(grid, base + 1, py);
+        write_f32(grid, base + 2, pz);
+    }
 }
 
 /// Puts `grid` (`grid`) in `GRID`, and makes `GRID` the first time.
@@ -3048,4 +3155,65 @@ pub fn grid(lights: &[GridLight], linked: &[bevy::math::UVec4], room_scales: &[f
         );
         return bytes(&words);
     }
+}
+
+#[cfg(feature = "probes")]
+pub fn probes() -> sim::probe::Checks {
+    use sim::probe::check;
+
+    // The lamps' light on a character (`character_lamp_limit` in
+    // `odyssey_fitted_lights.wesl`). All of it is kept up to full light. Above
+    // that, more light never makes the character darker and never passes the
+    // most. The numbers and the formula are read from the shaders themselves.
+    let folder = ui::catalogue::root().join("crates/game_render/src");
+    let source = |file: &str| std::fs::read_to_string(folder.join(file));
+    let (bindings, shader) = match (
+        source("odyssey_bindings.wesl"),
+        source("odyssey_fitted_lights.wesl"),
+    ) {
+        (Ok(bindings), Ok(shader)) => (bindings, shader),
+        (bindings, shader) => {
+            let why = format!("{:?} {:?}", bindings.err(), shader.err());
+            return vec![("the shaders of the lamps' light can be read", Err(why))];
+        }
+    };
+    let number = |name: &str| -> f32 {
+        (bindings.lines())
+            .find_map(|line| line.strip_prefix(&format!("const {name}: f32 = ")))
+            .and_then(|value| value.trim_end().trim_end_matches(';').parse().ok())
+            .unwrap_or(f32::NAN)
+    };
+    let (full, most) = (number("CHAR_LAMPS_FULL"), number("CHAR_LAMPS_MOST"));
+    let formula =
+        "return (CHAR_LAMPS_FULL + room * (1.0 - exp((CHAR_LAMPS_FULL - level) / room))) / level;";
+    let same_formula = shader.contains(formula);
+    let shown = |level: f32| {
+        if level <= full {
+            level
+        } else {
+            full + (most - full) * (1.0 - ((full - level) / (most - full)).exp())
+        }
+    };
+    let levels: Vec<f32> = (0..=400).map(|step| step as f32 * 0.05).collect();
+    let character_ok = same_formula
+        && full >= 1.0
+        && most > full
+        && most <= 2.0
+        && levels
+            .windows(2)
+            .all(|pair| shown(pair[0]) <= shown(pair[1]))
+        && levels.iter().all(|&level| shown(level) <= most)
+        && (shown(full + 0.01) - (full + 0.01)).abs() < 1e-3;
+
+    vec![(
+        "lamps light a character fully up to full light and level off above it",
+        check(
+            character_ok,
+            format!(
+                "full {full}, most {most}, 0.9 gives {:.3}, 5 gives {:.3}, formula in the shader: {same_formula}",
+                shown(0.9),
+                shown(5.0)
+            ),
+        ),
+    )]
 }

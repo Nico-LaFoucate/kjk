@@ -1,6 +1,7 @@
 //! The step's blades (`Stage::CombatSabers`), after the moves and the shots,
 //! before the bolts fly.
 
+use sim_core::math::DetFloat as _;
 pub mod clash;
 pub mod defence;
 pub(crate) mod duel;
@@ -291,21 +292,9 @@ pub(crate) fn sabers(
                 avatar.map(|avatar| avatar.0)
             };
             let sheet = sheet_of(*sheet, *object);
-            let mut kit = Kit::of_with_styles(&sheet, book, &level.style_unlocks);
-            // A throw the items worn bar is not thrown (both executables'
-            // cast action, `CombatLevel::power_barred`).
-            let barred = kit
-                .throw
-                .as_ref()
-                .is_some_and(|throw| level.power_barred(throw.row, sheet.gear.force_items));
-            if barred {
-                kit.throw = None;
-            }
-            if let Some(throw) = kit.throw.as_mut()
-                && let Some(cost) = level.force_cost(throw.row)
-            {
-                throw.cost = i32::from(cost) * 100;
-            }
+            // Whether the throw is barred and what it costs are worked out
+            // where it starts, in the character's movement.
+            let kit = Kit::of_with_styles(&sheet, book, &level.style_unlocks);
             Man {
                 id: id.0,
                 avatar: seat.is_some(),
@@ -1536,7 +1525,7 @@ impl Step<'_> {
             return;
         };
         let down = &self.book.saber_throw.down;
-        let speed = math::length(motion).max(down.disarm_least) * down.disarm_times;
+        let speed = math::length(motion).fmax(down.disarm_least) * down.disarm_times;
         let mut way = motion;
         math::normalize(&mut way);
         let knocked = Thrown::knocked(hilt.now.muzzle, math::scale(way, speed), self.now);
@@ -1902,7 +1891,7 @@ impl Step<'_> {
             _ => 0.5,
         };
         let reach = if air_kick && bare {
-            kick.reach.min(self.book.duel.kicks.bare_air_reach)
+            kick.reach.fmin(self.book.duel.kicks.bare_air_reach)
         } else {
             kick.reach
         };

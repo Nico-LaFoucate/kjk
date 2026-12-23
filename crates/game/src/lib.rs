@@ -48,6 +48,7 @@ pub fn build_stamp() -> BuildStamp {
 }
 
 pub mod acting;
+pub mod active_scenes;
 mod aim_assist_tune;
 mod aim_pose;
 #[cfg(feature = "probes")]
@@ -59,6 +60,7 @@ pub mod ambient_occlusion;
 pub mod anim_audit_log;
 pub mod app_plugins;
 pub mod area_builds;
+pub mod area_data;
 pub mod arena;
 mod armory;
 pub mod bake_fingerprint;
@@ -119,12 +121,14 @@ mod gait;
 pub mod gait_probes;
 pub mod going_view;
 mod gpu_load;
+pub use gpu_load::{GpuLoad, gpu_pressure_bps, set_test_gpu_pressure_bps_override};
 pub mod graphics_guard;
 pub mod grapple_view;
 mod grenade_view;
 mod ground_lean;
 pub mod grunts;
 pub mod gui_scene;
+pub mod hardware_budget;
 mod head_look;
 #[cfg(feature = "probes")]
 pub mod head_look_probes;
@@ -136,6 +140,7 @@ pub mod holster_view;
 mod hud;
 pub mod hud_api;
 pub mod import_verbs;
+pub mod input_devices;
 pub mod installs;
 mod ja_footsteps;
 pub mod lamps;
@@ -167,6 +172,7 @@ pub mod made;
 mod map_view;
 pub mod material_maps;
 mod menu_figure;
+pub mod model_glb;
 #[cfg(feature = "probes")]
 pub use menu_figure::probes as menu_figure_probes;
 mod merchant;
@@ -200,6 +206,7 @@ pub mod placeable_light;
 pub mod play;
 pub mod play_view;
 mod power_fx;
+pub mod preload;
 pub mod prepasses;
 #[cfg(feature = "probes")]
 pub mod probe_kit;
@@ -209,12 +216,16 @@ pub mod project_props;
 pub mod quad_batch;
 pub mod ragdolls;
 pub mod recoil;
+pub mod replacement;
 pub mod report;
 pub mod report_perf;
 mod rulebook_text;
 pub mod screens;
 pub mod scripted_input;
 pub mod splash;
+pub mod stream_loader;
+#[cfg(feature = "probes")]
+pub mod stream_probes;
 pub mod sun;
 pub mod surface;
 pub mod surroundings;
@@ -222,6 +233,7 @@ pub mod systems;
 pub mod teardown;
 pub mod tone;
 pub mod view_mods;
+pub mod vram_pool;
 pub mod water_sdf;
 pub mod water_spectrum;
 pub use minigame_view::takes_view;
@@ -313,6 +325,8 @@ pub mod ui_view;
 pub mod upscale;
 mod use_view;
 pub mod video_effect;
+pub mod video_memory;
+pub mod view_cache;
 pub mod view_clock;
 pub mod view_material;
 pub mod view_rng;

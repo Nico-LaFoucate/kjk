@@ -19,7 +19,7 @@ use console::{CaptureTarget, Command, DumpFacts, RunFolder};
 use kjk_game::display::game_window;
 use kjk_game::render_options::parse_vulkan_extra_exts;
 use kjk_game::run_files::create_run_folder;
-use kjk_game::scene::{FrameSize, Headless, SceneContent};
+use kjk_game::scene::{FrameSize, Headless, set_primary_scene_world};
 use kjk_game::screens::{add_games, back_saves_up};
 use kjk_game::viewer::LoadedScene;
 
@@ -274,7 +274,7 @@ pub fn run(options: RunOptions) -> AppExit {
             None
         }
         Scene::Loaded(scene) => {
-            app.insert_resource(SceneContent(scene));
+            set_primary_scene_world(app.world_mut(), scene);
             None
         }
         Scene::Sim(setup) => Some(setup),
@@ -286,16 +286,17 @@ pub fn run(options: RunOptions) -> AppExit {
         ..default()
     };
     // `KJK_RAYS=off` makes the render device without ray queries, as on a
-    // card that has none (`ray_structures`).
+    // card that has none (`ray_structures`). `KJK_VIDEO_MEMORY_REFUSE_PERCENT`
+    // makes wgpu refuse allocations as a full card does (`video_memory`).
+    let mut wgpu_settings = bevy::render::settings::WgpuSettings::default();
+    if kjk_game::render_options::asked() == Some(false) {
+        wgpu_settings.disabled_features = Some(kjk_game::render_options::RAY_FEATURES);
+    }
+    wgpu_settings
+        .instance_memory_budget_thresholds
+        .for_resource_creation = kjk_game::video_memory::refuse_over();
     let render = bevy::render::RenderPlugin {
-        render_creation: match kjk_game::render_options::asked() {
-            Some(false) => bevy::render::settings::WgpuSettings {
-                disabled_features: Some(kjk_game::render_options::RAY_FEATURES),
-                ..default()
-            }
-            .into(),
-            _ => default(),
-        },
+        render_creation: wgpu_settings.into(),
         ..default()
     };
     let mut laps = kjk_game::launch_times::Laps::new("app");
