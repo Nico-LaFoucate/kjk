@@ -1139,7 +1139,7 @@ pub(super) fn hurt(
                     components: Some(&mod_components),
                     writes: Some(&mut comp_writes),
                 },
-                &|weapon| damage::saber_least(weapon, saber_rules.0, rulebook),
+                &|weapon| damage::floors(weapon, saber_rules.0, rulebook),
             ),
         };
         let surprised = fighting.0.target.is_none();

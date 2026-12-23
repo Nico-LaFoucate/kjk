@@ -149,9 +149,11 @@ threat range, plus sneak attack d6s not multiplied (the target's
 defence less a feat's round penalty), then the target's guards by damage
 type, before the margin and pace (step 9: `Sheet::guards` from every
 equipped item, immunity and vulnerability in percent adding up, the best
-resistance in points per KOTOR attack; a weapon of several types hurts as
-the least guarded; a bonus against the target's race, `Weapon::versus`,
-as its own type; then Improved and Wookiee Toughness's damage reduction;
+resistance in points per KOTOR attack, which leaves at least half of a
+lightsaber's hit under JA's rules (`combat.damage.saber_through`); a weapon
+of several types hurts as the least guarded; a bonus against the target's
+race, `Weapon::versus`, as its own type, joined to the weapon's damage first
+when the two are the same; then Improved and Wookiee Toughness's damage reduction;
 all of it guarded deals nothing); a power's JA points as % of the target's maximum → ×
 JA's location (box method, `combat::location`) → × the shard's share →
 the knockback from that (5 units/s per JA-equivalent point, with the

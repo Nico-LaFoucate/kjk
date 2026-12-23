@@ -3822,6 +3822,7 @@ fn begin_round<'a>(
         0,
         game,
         &mut next,
+        0,
         book,
     );
     let damage = i32::try_from(hurt).unwrap_or(i32::MAX);

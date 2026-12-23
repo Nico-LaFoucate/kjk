@@ -4,7 +4,7 @@
 
 Every number the game's own rules use, and what it does. The game reads these very values: change one in `data/rules/`, build, and the game plays by it. The numbers a game's data holds (a weapon's dice, a power's cost, a feat's row) are the game install's own; `kjk rules` lists them as the game reads them, beside these.
 
-Edition `c3155cf108308602`.
+Edition `4c9ec24f4c3b5cca`.
 
 ## Contents
 
@@ -976,6 +976,14 @@ The target's resistances and damage reduction can still reduce the damage to 0.
 A hit that can harm its target deals at least 1 hundredth of a vitality point. A target that is immune to the damage takes none.
 
 <sub>Source: JA's minimum damage of 1. Code: `sim::combat::damage::assess`.</sub>
+
+<a id="combat-damage-saber-through"></a>**Minimum Lightsaber Damage through Resistance** = **50%** (`500 ‰`) · `combat.damage.saber_through`
+
+Under Jedi Academy's rules, a target's damage resistance leaves at least 50% of the damage of each lightsaber hit.
+
+An assault droid resists 15 points of energy damage, which is more than most lightsaber hits deal. Without this rule, most hits with a lightsaber did nothing to it. The rule counts for every character with a lightsaber, enemies included. A target that is immune to energy damage still takes none, and an energy shield still absorbs the damage.
+
+<sub>Source: ours, measured with `kjk combat balance`. Code: `sim::combat::damage::saber_through`.</sub>
 
 <a id="combat-damage-taken-least"></a>**Lowest Damage Multiplier** = **10%** · `combat.damage.taken_least`
 

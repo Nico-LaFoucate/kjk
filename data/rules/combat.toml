@@ -71,6 +71,17 @@ summary = "A hit that can harm its target deals at least {combat.damage.least:ba
 source = "JA's minimum damage of 1"
 see = "sim::combat::damage::assess"
 
+[damage.saber_through]
+name = "Minimum Lightsaber Damage through Resistance"
+type = "i64"
+value = 500
+unit = "‰"
+range = [0, 1000]
+summary = "Under Jedi Academy's rules, a target's damage resistance leaves at least {combat.damage.saber_through:pct} of the damage of each lightsaber hit."
+detail = "An assault droid resists 15 points of energy damage, which is more than most lightsaber hits deal. Without this rule, most hits with a lightsaber did nothing to it. The rule counts for every character with a lightsaber, enemies included. A target that is immune to energy damage still takes none, and an energy shield still absorbs the damage."
+source = "ours, measured with `kjk combat balance`"
+see = "sim::combat::damage::saber_through"
+
 [damage.taken_least]
 name = "Lowest Damage Multiplier"
 type = "i64"

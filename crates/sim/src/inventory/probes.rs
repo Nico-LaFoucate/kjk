@@ -12,9 +12,9 @@
 use super::properties::{self, ALL_SAVES, Limit, OWN_TYPE, Property, Wearer};
 use super::{COLOUR_SLOT, Catalog, ItemFacts, PARTY, dress, rewear, slots};
 use crate::combat::damage::{self, Blow, FriendlyFire, Relation, Source};
-use crate::combat::gear::{self, Against, OnHit, Roll, immunity, on_hit, sides, traits};
+use crate::combat::gear::{self, Against, OnHit, Roll, Versus, immunity, on_hit, sides, traits};
 use crate::combat::sheet::{
-    Ability, Rows, SheetSimExt as _, Weapon, damage_types, feats, races, skills,
+    Ability, Rows, SheetSimExt as _, Weapon, damage_types, feats, races, skills, type_rows,
 };
 use crate::combat::{Fighter, Location, Outcome, Sheet, effects};
 use crate::probe::check;
@@ -157,6 +157,82 @@ fn made() -> Checks {
         (
             "item_keen",
             check(weapon.crit_threat == 2, weapon.crit_threat.to_string()),
+        ),
+    ]
+}
+
+/// A lightsaber's hit of 9 on a droid that resists 15 points of energy: a
+/// bonus of 12 energy against droids joins it before the resistance, and
+/// JA's rules leave at least half of it.
+fn resisted() -> Checks {
+    use sim_world::saber::rules::SaberRules;
+    let book = &rules::DEFAULTS;
+    let plain = Weapon::plain(
+        8,
+        2,
+        8,
+        (2, 2),
+        damage_types::ENERGY,
+        [feats::PROFICIENCY_LIGHTSABER, 0, 0],
+    );
+    let charged = Weapon {
+        versus: Some(Versus {
+            against: Against::Race(races::DROID),
+            attack: 0,
+            damage: Roll {
+                dice: 2,
+                die: 6,
+                bonus: 0,
+            },
+            damage_type: type_rows::ENERGY,
+        }),
+        ..plain
+    };
+    let holder = Sheet::dev_soldier();
+    let mut droid = Sheet::dev_soldier();
+    droid.race = races::DROID;
+    droid.guards.resist[usize::from(type_rows::ENERGY)] = 15;
+    let mut immune = droid;
+    immune.guards.immunity[usize::from(type_rows::ENERGY)] = 100;
+    let hurt = |weapon: &Weapon, target: &Sheet, through: i64| {
+        damage::weapon_damage_with_rules(
+            weapon,
+            Some(&holder),
+            target,
+            9,
+            false,
+            0,
+            crate::combat::passive::Game::K1,
+            &mut |sides| i64::from(sides),
+            through,
+            book,
+        )
+        .0
+    };
+    let ja = damage::saber_through(&plain, SaberRules::Ja, book);
+    let advanced = damage::saber_through(&plain, SaberRules::DuelAdvanced, book);
+    let pistol = damage::saber_through(&Weapon::UNARMED, SaberRules::Ja, book);
+    let kotor = (hurt(&plain, &droid, 0), hurt(&charged, &droid, 0));
+    let halved = (hurt(&plain, &droid, ja), hurt(&charged, &droid, ja));
+    let none = hurt(&charged, &immune, ja);
+    vec![
+        (
+            "item_bonus_of_the_weapons_type_guarded_once",
+            check(kotor == (0, 9 + 12 - 15), format!("{kotor:?} hurt")),
+        ),
+        (
+            "saber_through_resistance",
+            check(
+                halved == (4, 10) && none == 0,
+                format!("{halved:?} hurt, {none} when immune"),
+            ),
+        ),
+        (
+            "saber_through_only_under_ja_rules",
+            check(
+                (ja, advanced, pistol) == (500, 0, 0),
+                format!("{ja} JA, {advanced} Advanced, {pistol} without a lightsaber"),
+            ),
         ),
     ]
 }
@@ -845,6 +921,7 @@ fn weapon_rules_checks() -> Checks {
 /// Every check (see the module documentation).
 pub fn probes() -> Checks {
     let mut all = made();
+    all.extend(resisted());
     all.extend(worn());
     all.extend(limits());
     all.extend(hits());

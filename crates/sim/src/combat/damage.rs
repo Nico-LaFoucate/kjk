@@ -38,13 +38,13 @@
 
 pub use crate::combat::ROUND_MS;
 pub use sim_world::combat::damage::{
-    Assessed, Blow, DEATH_BLOW, Die, FriendlyFire, MIGHTY_TIMES, PACE, PreResolved, Relation,
-    Resolved, Second, Source, Taken, WHOLE_CADENCE_MS, attack_bonus, attack_bonus_with_rules,
-    chance, chance_with_rules, confirming, confirming_with_rules, critical, damage_range,
-    damage_range_with_rules, in_hand, in_hand_with_rules, margin, margin_with_rules,
-    min_weapon_centi, odds, odds_with_rules, pace, pace_with_rules, saber_least, share,
-    share_with_rules, strike_relation, weapon_damage, weapon_damage_with_rules, weapon_roll,
-    weapon_roll_with_rules, whole_cadence_ms,
+    Assessed, Blow, DEATH_BLOW, Die, Floors, FriendlyFire, MIGHTY_TIMES, PACE, PreResolved,
+    Relation, Resolved, Second, Source, Taken, WHOLE_CADENCE_MS, attack_bonus,
+    attack_bonus_with_rules, chance, chance_with_rules, confirming, confirming_with_rules,
+    critical, damage_range, damage_range_with_rules, floors, in_hand, in_hand_with_rules, margin,
+    margin_with_rules, min_weapon_centi, odds, odds_with_rules, pace, pace_with_rules, saber_least,
+    saber_through, share, share_with_rules, strike_relation, weapon_damage,
+    weapon_damage_with_rules, weapon_roll, weapon_roll_with_rules, whole_cadence_ms,
 };
 
 use crate::combat::fighter::{Event, Fighter, FighterSimExt as _, Life, Outcome};
@@ -74,7 +74,7 @@ struct Attack {
 /// `weapon`'s attack on `target` under the margin model (C1): the hit
 /// landed (its blade or bolt met the body), its size the chance KOTOR's
 /// roll would have hit, `aim` added to the attacker's side of it
-/// (`Blow::aim`) and `least` its floor, or whole when it is `sure`; a
+/// (`Blow::aim`) and `floors` its least, or whole when it is `sure`; a
 /// mighty attacker's roll
 /// `MIGHTY_TIMES` over.
 #[allow(clippy::too_many_arguments)]
@@ -83,7 +83,7 @@ fn weapon_attack(
     attacker: Option<&Sheet>,
     target: &Sheet,
     mighty: bool,
-    (sneak, aim, sure, least): (u8, i32, bool, i64),
+    (sneak, aim, sure, floors): (u8, i32, bool, Floors),
     game: Game,
     rng: &mut SimRng,
     book: &rules::RuleBook,
@@ -93,7 +93,9 @@ fn weapon_attack(
         (attack + aim, defence)
     });
     let p = match odds {
-        Some((attack, defence)) if !sure => margin_with_rules(attack, defence, book).max(least),
+        Some((attack, defence)) if !sure => {
+            margin_with_rules(attack, defence, book).max(floors.chance)
+        }
         _ => 1000,
     };
     let p = if mighty && game == Game::Tsl {
@@ -124,6 +126,7 @@ fn weapon_attack(
         sneak,
         game,
         &mut stream_die(rng),
+        floors.through,
         book,
     );
     Attack {
@@ -179,12 +182,12 @@ pub fn assess_with_rules(
         rng,
         book,
         hooked,
-        &|_| 0,
+        &|_| Floors::default(),
     )
 }
 
-/// [`assess_with_rules`], each weapon's chance to hit no lower than `least`
-/// says (thousandths; `saber_least`).
+/// [`assess_with_rules`], each weapon's hit keeping at least what `least`
+/// says ([`floors`]).
 #[allow(clippy::too_many_arguments)]
 pub fn assess_at_least(
     blow: &Blow,
@@ -195,7 +198,7 @@ pub fn assess_at_least(
     rng: &mut SimRng,
     book: &rules::RuleBook,
     mut hooked: DamageSite<'_>,
-    least: &dyn Fn(&Weapon) -> i64,
+    least: &dyn Fn(&Weapon) -> Floors,
 ) -> Assessed {
     let mut outcome = Outcome::Hit;
     // Its types took all of it: no minimum hundredth.

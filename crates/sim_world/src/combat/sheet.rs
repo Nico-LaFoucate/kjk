@@ -115,6 +115,17 @@ impl Guards {
         (through - i64::from(*resist)).max(0)
     }
 
+    /// [`Guards::take`], the resistance leaving at least `least` thousandths
+    /// of what the immunity lets through.
+    #[inline]
+    pub fn take_at_least(&self, row: usize, roll: i64, least: i64) -> i64 {
+        let Some(immunity) = self.immunity.get(row) else {
+            return roll;
+        };
+        let through = roll * (100 - i64::from(*immunity).min(100)) / 100;
+        self.take(row, roll).max(through * least / 1000)
+    }
+
     pub fn weakest(&self, flags: u16, roll: i64) -> Option<usize> {
         (0..DAMAGE_TYPES)
             .filter(|row| flags & (1 << row) != 0)

@@ -260,11 +260,13 @@ pub fn weapon_damage(
         sneak,
         game,
         die,
+        0,
         &rules::DEFAULTS,
     )
 }
 
-/// [`weapon_damage`] reading a live [`rules::RuleBook`].
+/// [`weapon_damage`], a resistance leaving at least `through` thousandths of
+/// each type (`saber_through`), reading a live [`rules::RuleBook`].
 #[allow(clippy::too_many_arguments)]
 #[inline]
 pub fn weapon_damage_with_rules(
@@ -276,6 +278,7 @@ pub fn weapon_damage_with_rules(
     sneak: u8,
     game: Game,
     die: Die<'_>,
+    through: i64,
     book: &rules::RuleBook,
 ) -> (i64, Option<usize>) {
     let mult = if crit {
@@ -306,13 +309,6 @@ pub fn weapon_damage_with_rules(
         .sum();
     let whole = roll * mult + own_extras + sneak + massive;
     let row = guards.weakest(weapon.damage_types, whole);
-    let mut hurt = row.map_or(whole, |row| guards.take(row, whole));
-    let gear = &target.gear;
-    if row.is_some_and(|row| row <= usize::from(type_rows::SLASHING))
-        && weapon.enhancement < gear.soak_bypass
-    {
-        hurt = (hurt - i64::from(gear.soak)).max(0);
-    }
     let own = row.map_or(0, |row| row as u8);
     let repulsor = attacker
         .map(|sheet| passive::repulsor_strike_dice(&sheet.feats, weapon))
@@ -344,8 +340,26 @@ pub fn weapon_damage_with_rules(
             None => totals.push((kind, extra)),
         }
     }
+    // A bonus of the weapon's own type (Firkrann's against droids) joins its
+    // damage before the target's guards: a resistance counts once for each
+    // type of one attack.
+    let same: i64 = totals
+        .iter()
+        .filter(|(kind, _)| row == Some(usize::from(*kind)))
+        .map(|(_, total)| total)
+        .sum();
+    let whole = whole + same;
+    let mut hurt = row.map_or(whole, |row| guards.take_at_least(row, whole, through));
+    let gear = &target.gear;
+    if row.is_some_and(|row| row <= usize::from(type_rows::SLASHING))
+        && weapon.enhancement < gear.soak_bypass
+    {
+        hurt = (hurt - i64::from(gear.soak)).max(0);
+    }
     for (kind, total) in totals {
-        hurt += guards.take(usize::from(kind), total);
+        if row != Some(usize::from(kind)) {
+            hurt += guards.take_at_least(usize::from(kind), total, through);
+        }
     }
     hurt -= passive::toughness_with_rules(&target.feats, game, row, hurt, book);
     (hurt, row)
@@ -390,6 +404,36 @@ pub fn saber_least(weapon: &Weapon, rules: SaberRules, book: &rules::RuleBook) -
     match weapon.delivery {
         Delivery::Saber(_) if !rules.duel() => book.combat.margin.saber_least,
         _ => 0,
+    }
+}
+
+/// The least of each damage type of `weapon`'s hit that a resistance leaves
+/// under `rules` (thousandths): a lightsaber's under JA's rules, none for the
+/// rest.
+#[inline]
+pub fn saber_through(weapon: &Weapon, rules: SaberRules, book: &rules::RuleBook) -> i64 {
+    match weapon.delivery {
+        Delivery::Saber(_) if !rules.duel() => book.combat.damage.saber_through,
+        _ => 0,
+    }
+}
+
+/// The least a weapon's hit keeps of its damage (thousandths).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Floors {
+    /// Its least chance to hit (`saber_least`).
+    pub chance: i64,
+    /// The least of each damage type that a resistance leaves
+    /// (`saber_through`).
+    pub through: i64,
+}
+
+/// `weapon`'s floors under `rules`.
+#[inline]
+pub fn floors(weapon: &Weapon, rules: SaberRules, book: &rules::RuleBook) -> Floors {
+    Floors {
+        chance: saber_least(weapon, rules, book),
+        through: saber_through(weapon, rules, book),
     }
 }
 
@@ -439,7 +483,7 @@ pub fn min_weapon_centi(
         roll
     };
     let (hurt, _) = weapon_damage_with_rules(
-        weapon, attacker, target, roll, false, 0, game, &mut one, book,
+        weapon, attacker, target, roll, false, 0, game, &mut one, 0, book,
     );
     if hurt <= 0 {
         return 0;
