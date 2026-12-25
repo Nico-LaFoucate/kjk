@@ -1058,6 +1058,7 @@ fn on_stage(
     (mut ready, own_hook): (Ready, &'static str),
     alignment: u8,
 ) -> Result<Ready, String> {
+    read_emptied(&mut ready.textures, |name| viewer::texture(resolver, name));
     let mut cache = BTreeMap::new();
     for at in 0..ready.models.len() {
         let side =
@@ -1294,6 +1295,24 @@ fn stand_in_figure(
         };
         on_stage(&resolver, (ready, hooks::CAMERA_HOOK), alignment)
     })
+}
+
+/// Reads again, with `read`, each of `textures` that has no pixels. A party
+/// member's textures are the scene's (`member`), and the scene drops their
+/// pixels once its own meshes are drawn (`viewer::strip_texture_pixels`). A
+/// texture without pixels is uploaded as one black texel, so the figure was
+/// drawn as a black shape. A texture that `read` does not find stays as it is.
+fn read_emptied(
+    textures: &mut BTreeMap<String, TextureIr>,
+    read: impl Fn(&str) -> Option<TextureIr>,
+) {
+    for (name, texture) in textures {
+        if viewer::texture_byte_size(texture) == 0
+            && let Some(whole) = read(name)
+        {
+            *texture = whole;
+        }
+    }
 }
 
 /// The sheet's hook for the member tagged `tag` (`STAGE_HOOKS`).
@@ -2132,6 +2151,38 @@ pub fn probes() -> sim::probe::Checks {
             "a place shows the new view once its picture is whole",
             placed,
         ),
+        ("a member's textures without pixels are read again", {
+            let texel = |value: u8| TextureIr {
+                width: 1,
+                height: 1,
+                encoding: asset_odyssey::texture::Encoding::Rgba8,
+                mips: vec![vec![value; 4]],
+                cube: false,
+                frames: 1,
+                facts: Default::default(),
+                faces: Vec::new(),
+                frame_mips: Vec::new(),
+            };
+            let mut textures: BTreeMap<String, TextureIr> = ["emptied", "whole", "unknown"]
+                .map(|name| (name.to_string(), texel(1)))
+                .into();
+            for name in ["emptied", "unknown"] {
+                if let Some(texture) = textures.get_mut(name) {
+                    viewer::strip_texture_pixels(texture);
+                }
+            }
+            read_emptied(&mut textures, |name| (name != "unknown").then(|| texel(2)));
+            let first = |name: &str| {
+                (textures.get(name))
+                    .and_then(|texture| texture.mips.first()?.first())
+                    .copied()
+            };
+            let got = ["emptied", "whole", "unknown"].map(first);
+            sim::probe::check(
+                got == [Some(2), Some(1), None],
+                format!("first bytes of the emptied, whole and unknown textures: {got:?}"),
+            )
+        }),
         ("no view takes the target glow's layer", {
             let mut taken = BTreeSet::new();
             while let Some(layer) = free_layer(&taken) {
